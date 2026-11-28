@@ -224,6 +224,32 @@ fake `pw.out` files: prepare → inputs → runs → collect → convergence tes
 Ga site check → references → gate. GitHub Actions runs them on every pull
 request.
 
+## VASP inputs (`make_vasp_inputs.py`)
+
+`ga_project/make_vasp_inputs.py` turns each model in `structures/` into a ready-to-run
+VASP calculation folder, for use if a VASP licence becomes available. No POTCAR is
+created or stored, because VASP data is licensed.
+
+**Usage** (run from inside `ga_project/`):
+
+    python3 make_vasp_inputs.py --limit 2    # first 2 per composition, for a test
+    python3 make_vasp_inputs.py              # all 320
+
+Output goes to `calcs/`, which is not committed because it can be regenerated.
+Each model gets three stages (`01_relax`, `02_relax`, `03_static`), a `potcar_list.txt`,
+a Slurm job script `run_all.sh`, and `meta.json` (the Mn3+/Mn4+ assignment used for the
+starting magnetic moments).
+
+**Settings from the research plan (Step 3):** PBE, U = 3.9 eV on Mn only, 520 eV cutoff,
+EDIFF 1e-6, force threshold 0.02 eV/A, spin-polarized, starting moments 4 (Mn3+) and
+3 (Mn4+) muB, 2x2x2 k-mesh.
+
+**Assumptions to confirm** (not in the plan): 0.6 muB starting moment on Li, Ti, Ga and O;
+POTCARs Li_sv, Mn_pv, Ti_pv, Ga_d, O; ALGO Fast, ISMEAR 0, SIGMA 0.05, LASPH and LMAXMIX 4.
+Cluster settings in `run_all.sh` are marked `CHANGE_ME`.
+
+**Status:** tested only for file generation. Never run against real VASP.
+
 ## Repository layout
 
 ```
