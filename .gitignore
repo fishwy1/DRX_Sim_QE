@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Calculation trees are large; keep them on the cluster, commit results/ instead
+ga_project/runs/
+
+# Quantum ESPRESSO scratch and large outputs
+tmp/
+*.wfc*
+*.save/
+
+# Local settings and secrets
+ga_project/config/*.local.yaml
+.env
+mp_api_key.txt
