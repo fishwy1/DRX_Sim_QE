@@ -1,0 +1,25 @@
+# Cluster settings used to write SLURM job scripts (python -m drxqe write-inputs).
+# Copy this file to config/cluster.local.yaml, fill in your values, and pass
+# it with --cluster. cluster.local.yaml is ignored by git.
+
+account: YOUR_ALLOCATION          # sbatch --account
+partition: standard               # sbatch --partition
+nodes: 1
+ntasks_per_node: 64               # cores per node on your cluster
+time: "24:00:00"                  # wall time per job (all stages)
+mail_user: ""                     # leave blank for no e-mail
+mail_type: "END,FAIL"
+
+# Shell lines run before pw.x (modules, environment)
+setup_lines:
+  - module purge
+  - module load quantum-espresso/7.3   # QE 7.1 or newer (HUBBARD card syntax)
+
+# MPI launcher and pw.x
+mpi_command: srun
+pw_command: pw.x
+pw_flags: "-nk 1"                 # k-point pools; 1 is safe for Gamma-only runs
+
+# Python with numpy and PyYAML. The job script adds this ga_project folder to
+# PYTHONPATH, so drxqe does not need to be installed.
+python: python3

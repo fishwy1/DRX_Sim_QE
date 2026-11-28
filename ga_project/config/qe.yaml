@@ -1,0 +1,54 @@
+# Quantum ESPRESSO settings (used with --code qe). Backup path in case VASP
+# is not available. Copy to config/qe.local.yaml (ignored by git), edit, and
+# pass it with --qe-settings.
+#
+# IMPORTANT: QE and VASP energies cannot be mixed. If you switch to QE, every
+# calculation in the project (structures, Ga site check, reference compounds,
+# convergence tests, later barriers) must be run with QE.
+
+# Folder holding the .UPF pseudopotential files on the cluster.
+# Can also be set with the DRX_PSEUDO_DIR environment variable.
+pseudo_dir: /path/to/SSSP_efficiency
+
+# Pseudopotential file per element. Defaults are the SSSP PBE Efficiency
+# choices (https://www.materialscloud.org/discover/sssp). Check the file
+# names against your download; they change between SSSP versions.
+pseudopotentials:
+  Li: li_pbe_v1.4.uspp.F.UPF
+  Mn: mn_pbe_v1.5.uspp.F.UPF
+  Ti: ti_pbe_v1.4.uspp.F.UPF
+  Ga: Ga.pbe-dn-kjpaw_psl.1.0.0.UPF
+  Nb: Nb.pbe-spn-kjpaw_psl.0.3.0.UPF
+  O: O.pbe-n-kjpaw_psl.0.1.UPF
+
+# Valence electrons per pseudopotential. Used to turn the starting moments
+# (4 mu_B for Mn3+, 3 mu_B for Mn4+) into QE's starting_magnetization
+# fractions. Read from the UPF files when they are present; these values are
+# the fallback and must match the files above.
+z_valence:
+  Li: 3
+  Mn: 15
+  Ti: 12
+  Ga: 13
+  Nb: 13
+  O: 6
+
+# Plane-wave cutoffs (Ry). Set them to the largest SSSP recommendation among
+# the elements you use, then confirm with the reliability test, which
+# repeats the energies at 600/520 times these values (the plan's 520 -> 600 eV step).
+ecutwfc: 70
+ecutrho: 560
+
+# Hubbard U on Mn 3d (eV). QE 7.1 or newer HUBBARD card syntax.
+# The plan's 3.9 eV is the Materials Project value for VASP projectors; the
+# same number with QE's projectors is not exactly equivalent. Keep it the
+# same for every QE calculation so energies stay comparable.
+hubbard_projector: atomic
+hubbard_u:
+  Mn: 3.9
+
+# QE reports moments integrated in small spheres around each atom, which are
+# usually below the nominal 5/4/3 mu_B. If the first runs show this, set the
+# moments to label against here (e.g. {Mn2+: 4.4, Mn3+: 3.6, Mn4+: 2.8}),
+# record the change in docs/IMPLEMENTATION_NOTES.md, and rerun `drx collect`.
+mn_moment_nominal: null
