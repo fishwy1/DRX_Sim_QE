@@ -110,3 +110,51 @@ def test_vasp_folder_is_refused(tmp_path):
     (tmp_path / "relax1" / "INCAR").write_text("ENCUT = 520\n")
     with pytest.raises(ValueError, match="VASP"):
         outputs.parse_stage(tmp_path / "relax1")
+
+
+def test_diagonalization_setting(calc, settings):
+    s = read_structure_dir(calc)
+    st = qe_inputs.stage_settings(s, "static", settings, (1, 1, 1))
+    assert "diagonalization = 'cg'" in qe_inputs.pw_input(s, st)      # config/qe.yaml
+    settings["diagonalization"] = "david"
+    st = qe_inputs.stage_settings(s, "static", settings, (1, 1, 1))
+    assert "diagonalization = 'david'" in qe_inputs.pw_input(s, st)
+    del settings["diagonalization"]                                     # older local files
+    st = qe_inputs.stage_settings(s, "static", settings, (1, 1, 1))
+    assert "diagonalization = 'cg'" in qe_inputs.pw_input(s, st)
+
+
+def test_job_script_runs_without_slurm(calc, settings, tmp_path):
+    """bash job.slurm on a laptop: no SLURM variables, no mpirun, a stand-in pw.x."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    tests_dir = Path(__file__).resolve().parent
+    fakebin = tmp_path / "bin"
+    fakebin.mkdir()
+    (fakebin / "pw.x").write_text(f"""#!{sys.executable}
+import sys, json, pathlib
+sys.path[:0] = [{str(tests_dir)!r}, {str(tests_dir.parent)!r}]
+from fake_qe import pw_out_text, nominal_moments
+from drxqe.structure import read_poscar
+meta = json.loads(pathlib.Path("../structure.json").read_text())
+s = read_poscar("POSCAR", meta["species"], meta["site_ids"])
+relax = "vc-relax" in pathlib.Path("pw.in").read_text()
+print(pw_out_text(s, -9000.0, nominal_moments(s.species), relax=relax), end="")
+""")
+    (fakebin / "pw.x").chmod(0o755)
+    cluster = slurm.load_cluster(slurm.PROJECT_DIR / "config" / "cluster.mac.yaml")
+    cluster["python"] = sys.executable
+    s = read_structure_dir(calc)
+    stages = qe_inputs.write_calculation(calc, s, kpoints=(1, 1, 1), settings=settings)
+    slurm.write_job_script(calc, stages, cluster)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SLURM_")}
+    env["PATH"] = f"{fakebin}:{env['PATH']}"
+    res = subprocess.run(["bash", "job.slurm"], cwd=calc, env=env,
+                         capture_output=True, text=True, timeout=300)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "all stages finished" in res.stdout
+    assert (calc / "stage_times.txt").read_text().split()[1:3] == ["local", "1"]
+    assert outputs.collect_calculation(calc)["status"] == "accepted"

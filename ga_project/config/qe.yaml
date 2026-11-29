@@ -41,6 +41,13 @@ z_valence:
 ecutwfc: 70
 ecutrho: 780
 
+# Method QE uses to solve for the electron states in each SCF cycle.
+# 'cg' (conjugate gradients) is slower per cycle but robust; it is the default
+# because the faster 'david' (Davidson) stopped at cycle 2 on the 160-atom cells
+# in the first test (error code 1547). On a cluster you can try 'david' to save
+# time; switch back to 'cg' if a run stops with an error in the solver.
+diagonalization: cg
+
 # Hubbard U on Mn 3d (eV). QE 7.1 or newer HUBBARD card syntax.
 # The plan's 3.9 eV is the Materials Project value for VASP projectors; the
 # same number with QE's projectors is not exactly equivalent. Keep it the

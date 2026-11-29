@@ -1,0 +1,27 @@
+# Settings for test runs on a Mac (Apple silicon) with the conda-forge
+# Quantum ESPRESSO package. Copy to config/cluster.local.yaml and pass it with
+# --cluster. Then run a job with:  caffeinate -i bash job.slurm
+#
+# Why a single process: in the first test (conda-forge QE 7.6, Open MPI 5,
+# M5 Pro), every run started through mpirun produced NaN values or a
+# segmentation fault, while one process worked. OpenMP threads also worked
+# but were about 5x slower than one process. See docs/QE_NOTES.md.
+#
+# The SLURM fields below are ignored outside a cluster.
+
+account: none
+partition: none
+nodes: 1
+ntasks_per_node: 1
+time: "48:00:00"
+mail_user: ""
+
+# One process, one thread for QE and its maths library
+setup_lines:
+  - export OMP_NUM_THREADS=1
+  - export OPENBLAS_NUM_THREADS=1
+
+mpi_command: ""                   # no mpirun: a single pw.x process
+pw_command: pw.x
+pw_flags: "-nk 1"
+python: python3

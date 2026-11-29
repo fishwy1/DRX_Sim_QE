@@ -201,8 +201,65 @@ any flagged runs with the reason:
 | `status` | `accepted`, `flagged`, `in_progress` or `not_run` |
 | `core_hours` | From the job's own timing log |
 
+### Test run on a Mac
+
+A single energy calculation on one model is a useful check of the whole setup
+before cluster time is spent. These steps follow the first test, on an M5 Pro
+MacBook Pro with 24 GB of memory.
+
+1. **Install** Python and Quantum ESPRESSO together with conda (conda-forge has Apple-silicon builds):
+
+   ```bash
+   conda create -n drx -c conda-forge python=3.12 numpy pyyaml pytest qe -y
+   conda activate drx
+   ```
+
+2. **Download the PBE pseudopotentials**: `SSSP_1.3.0_PBE_efficiency.tar.gz`, not the PBEsol or precision sets. Check the download and unpack it:
+
+   ```bash
+   curl -L -o ~/Downloads/SSSP_1.3.0_PBE_efficiency.tar.gz \
+     "https://archive.materialscloud.org/records/gvag2-y0636/files/SSSP_1.3.0_PBE_efficiency.tar.gz?download=1"
+   md5 ~/Downloads/SSSP_1.3.0_PBE_efficiency.tar.gz      # a58f1b3373f330179fd0832c48bb9a52
+   mkdir -p ~/SSSP_efficiency
+   tar -xzf ~/Downloads/SSSP_1.3.0_PBE_efficiency.tar.gz -C ~/SSSP_efficiency
+   ```
+
+3. **Use the Mac settings**, which run a single `pw.x` process:
+
+   ```bash
+   cd ga_project
+   cp config/cluster.mac.yaml config/cluster.local.yaml
+   cp config/qe.yaml config/qe.local.yaml
+   sed -i '' "s|^pseudo_dir:.*|pseudo_dir: $HOME/SSSP_efficiency|" config/qe.local.yaml
+   ```
+
+4. **Run one energy calculation** on `control/s000`. The job script runs without SLURM, and `caffeinate -i` keeps the Mac awake (keep it plugged in, lid open). `nohup … &` keeps it running if Terminal is closed.
+
+   ```bash
+   python -m drxqe prepare --compositions control --ids s000 --out runs/test
+   python -m drxqe write-inputs runs/test --kpoints 1 1 1 --workflow static \
+       --cluster config/cluster.local.yaml --qe-settings config/qe.local.yaml
+   cd runs/test/control/control_s000
+   nohup caffeinate -i bash job.slurm > run.log 2>&1 &
+   ```
+
+5. **Follow it**: `grep -E "estimated scf accuracy|total magnetization" static/pw.out | tail -4`. The accuracy should fall toward the target of 7.35 × 10⁻⁸ Ry (the plan's 10⁻⁶ eV), and the total magnetization should level off near 64 μB per cell for the control (16 Mn³⁺ × 4 μB). When `run.log` ends with "all stages finished", run `python -m drxqe collect runs/test --out results/test_summary.csv` from `ga_project` and check `charge_balance_ok`.
+
+What the first test found, and why the settings are as they are:
+
+| Finding | Consequence |
+| :- | :- |
+| With the conda-forge build (QE 7.6, Open MPI 5.0, OpenBLAS 0.3.34), every run started through `mpirun`, with 4, 8 or 12 processes, gave NaN values or a segmentation fault in the first cycle. One process worked. | `config/cluster.mac.yaml` runs one process. On a cluster, use the cluster's own QE and MPI. |
+| OpenMP threads (1 process × 8 threads) worked but took about 11 minutes for the first cycle, against about 2 minutes for one process. | Threads are not used on the Mac. |
+| The default Davidson solver stopped at the start of cycle 2 with error code 1547 (the full message was not saved). Conjugate gradients (`cg`) ran without errors, with or without Hubbard U. | `diagonalization: cg` is the default in `config/qe.yaml`. |
+| The first cycles lose most of the starting magnetization (about 1 μB per cell after cycle 1) and then rebuild it (about 14 μB after cycle 4). The accuracy jumps at cycle 2 and then falls. | Normal for a large magnetic cell started from atomic densities; check that the magnetization levels off near the expected value. |
+
+A full energy calculation with `cg` on one process takes several hours. Relaxations
+(`--workflow full`) take days per model on a laptop, so they belong on a cluster.
+
 ### Things to check before production
 
+- **Solver.** `diagonalization: cg` in `config/qe.yaml` is robust but slower than Davidson. On a cluster you can try `david` on one model; switch back to `cg` if the run stops with an error in the solver.
 - **Mn moments.** QE reports magnetic moments integrated in small spheres, which usually come out below the nominal 5/4/3 μB used to label Mn²⁺/Mn³⁺/Mn⁴⁺. Look at the moments from the first runs. If they are shifted, set `mn_moment_nominal` in `config/qe.yaml` and record the change.
 - **Don't mix codes.** VASP and QE energies cannot be compared. If the project runs on QE, every calculation must use it: structures, Ga cells, reference compounds and convergence tests. `drxqe` refuses to read VASP folders.
 - **Open choices.** [`ga_project/docs/QE_NOTES.md`](ga_project/docs/QE_NOTES.md) lists every choice the plan leaves open, with reasons. The ones that affect the gate:
@@ -216,7 +273,7 @@ any flagged runs with the reason:
 ```bash
 cd ga_project
 pip install -r requirements.txt
-pytest -q tests        # 36 tests, about 2 seconds
+pytest -q tests        # 38 tests, about 3 seconds
 ```
 
 The tests read the real structures. They also run the whole workflow on
@@ -268,7 +325,8 @@ ga_project/
     compositions.py, structure.py, constants.py   compositions, geometry, plan settings
     cli.py                  the commands
   config/cluster.yaml       cluster template
-  config/qe.yaml            pseudopotentials, cutoffs, Hubbard U
+  config/cluster.mac.yaml   settings for a test run on a Mac (one process)
+  config/qe.yaml            pseudopotentials, cutoffs, Hubbard U, solver
   scripts/                  submit_all.sh, fetch_reference_structures.py
   docs/QE_NOTES.md          choices the plan leaves open
   budget/core_hours_log.csv core-hour log template

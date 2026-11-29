@@ -23,7 +23,10 @@ _QE_TEMPLATE = """#!/bin/bash
 #SBATCH --output=slurm-%j.out
 {mail}
 set -u
-cd "$SLURM_SUBMIT_DIR"
+# Outside SLURM (e.g. a laptop: `bash job.slurm`) run in the script's own folder
+cd "${{SLURM_SUBMIT_DIR:-$(dirname "$0")}}"
+JOB_ID="${{SLURM_JOB_ID:-local}}"
+NTASKS="${{SLURM_NTASKS:-1}}"
 
 {setup}
 
@@ -51,7 +54,7 @@ for S in $STAGES; do
     START=$(date +%s)
     (cd "$S" && $PW -in pw.in > pw.out 2>&1)
     END=$(date +%s)
-    echo "$S $SLURM_JOB_ID $SLURM_NTASKS $((END-START))" >> stage_times.txt
+    echo "$S $JOB_ID $NTASKS $((END-START))" >> stage_times.txt
     rm -rf "$S/tmp"   # wavefunctions are large and not needed afterwards
     if ! finished "$S"; then
         echo "[$(date)] $S did not finish normally; stopping"; exit 1

@@ -143,6 +143,9 @@ def stage_settings(structure: Structure, stage: str, settings: dict,
         "conv_thr": C.EDIFF / RY_TO_EV,
         "electron_maxstep": 200,
         "mixing_beta": 0.3,
+        # 'cg' unless the settings say otherwise: the default Davidson solver
+        # stopped at cycle 2 on the 160-atom cells (error code 1547)
+        "diagonalization": settings.get("diagonalization") or "cg",
     }
     out = {
         "stage": stage,
